@@ -13,6 +13,7 @@ final: prev:
       open
       copycat
       mycollection
+      extrakto
     ];
     pathsToLink = [ "/share" ];
   };
