@@ -58,7 +58,7 @@
       HandleLidSwitchExternalPower = "ignore";
     };
     postgresql = {
-      enable = true;
+      enable = false;
       ensureDatabases = [ "mydatabase" ];
       enableTCPIP = true;
       settings.port = 5432;
@@ -71,7 +71,7 @@
         host all       all     ::1/128        trust
       '';
     };
-    lact.enable = true;
+    lact.enable = false;
     ollama = {
       enable = true;
       package = pkgs.ollama-rocm;
