@@ -23,75 +23,8 @@ let
   };
   hosts-content = (lib.concatMapAttrsStringSep "\n" (name: value: [name] ++ value |> lib.concatStringsSep " ") hosts) + "\n";
   hosts-file = pkgs.writeText "hosts.txt" hosts-content;
-  iptable-args = ''
-    -t mangle -I POSTROUTING -p tcp \
-    -m multiport --dports 443,80 \
-    -m connbytes --connbytes-dir=original --connbytes-mode=packets --connbytes 1:6 \
-    -m mark ! --mark 0x40000000/0x40000000 \
-    -j NFQUEUE --queue-num 200 --queue-bypass
-  '';
-  fast-commands = let
-    init = ''
-      cat ${hosts-file} >> /etc/hosts
-      iptables ${iptable-args}
-    '';
-    entrypoint1 = pkgs.writeShellApplication {
-      name = "entrypoint";
-      runtimeInputs = [ pkgs.zapret2 pkgs.iptables pkgs.nmap ];
-      runtimeEnv = {
-        IPVS = 4;
-        ENABLE_HTTP3 = 0;
-        ENABLE_HTTP = 0;
-        ENABLE_HTTPS_TLS12 = 0;
-        ENABLE_HTTPS_TLS13 = 1;
-        REPEATS = 1;
-        SCANLEVEL = "quick";
-        TEST = "standard";
-        SKIP_DNSCHECK = 1;
-        CURL_HTTPS_GET = 1;
-      };
-      text = ''
-        ${init}
-        DOMAINS="$1" exec blockcheck2
-      '';
-    };
-    entrypoint2 = pkgs.writeShellApplication {
-      name = "entrypoint";
-      runtimeInputs = [ pkgs.zapret2 pkgs.iptables pkgs.curl ];
-      text = ''
-        ${init}
-        URL="$1"
-        shift
-        DOMAIN="''${URL#*//}"
-        DOMAIN="''${DOMAIN%/*}"
-        nfqws2 --debug ${builtins.concatStringsSep " " preamble} --hostlist-domains="$DOMAIN" "$@" &
-        curl -v "$URL"
-      '';
-    };
-  in pkgs.writeShellApplication {
-    name = "terpaz-fast-check.sh";
-    text = ''
-      if [[ "$1" == "--help" || "$1" == "-h" ]]; then
-        printf "Usage:\n  %s search <URL>\n  %s check <URL> <strategy...>\n" "$0" "$0"
-        exit 0
-      fi
-      NAME="$1"
-      shift
-      if [[ "$NAME" == search ]]; then
-        ENTRYPOINT="${entrypoint1}/bin/entrypoint"
-      else
-        ENTRYPOINT="${entrypoint2}/bin/entrypoint"
-      fi
-      ${pkgs.docker}/bin/docker run --rm \
-        --cap-add=NET_ADMIN \
-        --cap-add=SETPCAP \
-        -v /nix/store:/nix/store:ro \
-        --entrypoint "$ENTRYPOINT" \
-        alpine:3.24.2 "$@"
-    '';
-  };
   generate-config = pkgs.writeShellApplication {
-    name = "generate";
+    name = "generate-config-from-base64";
     text = ''
       ${pkgs.coreutils}/bin/cp "${preamble-file}" "$1"
       ${pkgs.coreutils}/bin/base64 -d "$2" >> "$1"
@@ -99,17 +32,20 @@ let
   };
 
 in {
-  virtualisation.docker.enable = true;
+  assertions = [
+    {
+      assertion = config.networking.nftables.enable;
+      message = "Only nftables is supported (networking.nftables.enable = true).";
+    }
+    {
+      assertion = config.virtualisation.docker.enable;
+      message = "Need docker (virtualisation.docker.enable = true).";
+    }
+  ];
 
-  networking = {
-    firewall.extraCommands = ''
-      ip46tables ${iptable-args}
-    '';
-    inherit hosts;
-  };
+  networking.hosts = hosts;
 
   environment.systemPackages = [
-    fast-commands
     pkgs.blockcheckw
   ];
 
@@ -120,8 +56,15 @@ in {
       RuntimeDirectory = "terpaz";
       ExecStartPre = [
         "+${pkgs.coreutils}/bin/mkdir -p /run/terpaz"
-        "+${generate-config}/bin/generate /run/terpaz/config.conf /home/${config.custom-args.user}/.config/terpaz/config.b64"
+        "+${generate-config}/bin/generate-config-from-base64 /run/terpaz/config.conf /home/${config.custom-args.user}/.config/terpaz/config.b64"
         "+${pkgs.coreutils}/bin/chmod -R 755 /run/terpaz"
+        "+${pkgs.nftables}/bin/nft add table inet terpaz"
+        "+${pkgs.nftables}/bin/nft flush table inet terpaz"
+        "+${pkgs.nftables}/bin/nft add chain inet terpaz postrouting '{ type filter hook postrouting priority mangle; policy accept; }'"
+        "+${pkgs.nftables}/bin/nft add rule inet terpaz postrouting 'tcp dport { 80, 443 } ct original packets 1-6 mark & 0x40000000 != 0x40000000 counter queue num 200 bypass'"
+      ];
+      ExecStopPost = [
+        "-+${pkgs.nftables}/bin/nft delete table inet terpaz"
       ];
       ExecStart = "${pkgs.zapret2}/bin/nfqws2 @/run/terpaz/config.conf";
       CapabilityBoundingSet = "CAP_NET_ADMIN CAP_NET_RAW";

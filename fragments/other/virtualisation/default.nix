@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 {
   virtualisation = {
@@ -11,6 +11,12 @@
       enable = true;
       autoPrune.enable = true;
       rootless.enable = true;
+      daemon.settings = lib.optionalAttrs config.networking.nftables.enable {
+        "firewall-backend" = "nftables";
+      };
+      extraPackages = lib.optionals config.networking.nftables.enable [
+        pkgs.nftables
+      ];
     };
     libvirtd.enable = true;
     podman.enable = true;

@@ -5,7 +5,6 @@ final: prev:
     name = "my-tmux-plugins";
     paths = with prev.tmuxPlugins; [
       prefix-highlight
-      sidebar
       urlview
       yank
       pain-control

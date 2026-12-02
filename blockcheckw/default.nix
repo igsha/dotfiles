@@ -1,4 +1,4 @@
-{ lib, rustPlatform, fetchFromGitHub }:
+{ lib, rustPlatform, fetchFromGitHub, zapret2 }:
 
 # nix shell .#nixosConfigurations.ginnungagap.pkgs.blockcheckw
 rustPlatform.buildRustPackage rec {
@@ -15,6 +15,11 @@ rustPlatform.buildRustPackage rec {
   cargoHash = "sha256-q86Sg2rgbo9Q1RkY6SeNJvX5oaVwVXLcBjK4UVqq0Xc=";
 
   doCheck = false;
+  postPatch = ''
+    substituteInPlace src/config.rs \
+      --replace-fail 'nfqws2_path: nfqws2_path("/opt/zapret2"),' 'nfqws2_path: "${zapret2}/bin/nfqws2".to_string(),' \
+      --replace-fail 'zapret_base: "/opt/zapret2".to_string(),' 'zapret_base: "${zapret2}/share/zapret2".to_string(),'
+  '';
 
   meta = {
     description = "blockcheck2.sh wrapper for better scanning speed";

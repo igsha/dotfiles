@@ -3,13 +3,14 @@
 {
   networking = {
     resolvconf.extraOptions = [ "rotate" ];
+    nftables.enable = true;
     firewall = {
       enable = true;
       allowedTCPPorts = [ 22 80 554 3128 4200 5900 5901 8080 8888 8554 4043 ];
       # ros2 multicast
-      extraCommands = ''
-        iptables -A nixos-fw -p udp -d 224.0.0.0/4 -j nixos-fw-accept
-        iptables -A nixos-fw -p udp -s 224.0.0.0/4 -j nixos-fw-accept
+      extraInputRules = ''
+        ip daddr 224.0.0.0/4 ip protocol udp accept
+        ip saddr 224.0.0.0/4 ip protocol udp accept
       '';
     };
     enableIPv6 = false;
