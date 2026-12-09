@@ -47,6 +47,7 @@ in {
 
   environment.systemPackages = [
     pkgs.blockcheckw
+    pkgs.zapret2
   ];
 
   systemd.services.terpaz = {
