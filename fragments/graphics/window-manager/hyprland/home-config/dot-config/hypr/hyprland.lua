@@ -12,7 +12,7 @@ hl.monitor({
     output = "",
     mode = "preferred",
     position = "auto",
-    scale = "auto"
+    scale = "auto",
 })
 
 hl.on("hyprland.start", function ()
@@ -91,6 +91,11 @@ hl.config({
     },
     gestures = {
         workspace_swipe_touch = false,
+    },
+    render = {
+        direct_scanout = 0,
+        cm_enabled = false,
+        cm_auto_hdr = 0,
     },
 })
 
